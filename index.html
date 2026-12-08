@@ -71,6 +71,10 @@ button.pri{background:var(--ac);color:#fff;border-color:var(--ac);width:100%;fon
 <div class="row"><button id="bkFileBtn">파일에서 불러오기</button><input id="bkFile" type="file" accept=".json,application/json" style="display:none"></div>
 <textarea id="bkTxt" placeholder="복사한 백업을 여기에 붙여넣기" style="width:100%;height:70px;font-size:14px;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx)"></textarea>
 <button id="bkPaste" style="width:100%;margin-top:8px">붙여넣은 내용 불러오기</button>
+<div class="sub" style="margin-top:14px;font-weight:600">서버 동기화 (Supabase)</div>
+<input id="sbUrl" type="url" placeholder="Project URL (https://xxxx.supabase.co)" style="margin-top:6px;font-size:14px">
+<input id="sbKey" type="text" placeholder="Publishable(anon) key" style="margin-top:6px;font-size:14px">
+<div class="row" style="margin-top:6px"><input id="sbCode" type="text" placeholder="동기화 코드 (8자 이상, 비밀)" style="font-size:14px"><button id="sbSet" style="flex:0 0 auto;padding:0 14px">연결</button></div>
 <div id="bkMsg" class="sub" style="margin-top:8px"></div></details>
 
 <div id="sheet"><div class="box"><h2 id="shT"></h2>
@@ -83,8 +87,11 @@ const STEPS=["입고","마스킹","테프론","Top마스킹","60Paint","검사�
 let jobs=[],tab=0,armed=null,open=new Set(),fi="전체",q="";
 try{jobs=JSON.parse(localStorage.getItem("jobs")||"[]")}catch(e){jobs=[]}
 let dbDoc=null,synced=false;
+let sbUrl="",sbKey="",sbCode="";try{sbUrl=localStorage.getItem("sburl")||"";sbKey=localStorage.getItem("sbkey")||"";sbCode=localStorage.getItem("sbcode")||""}catch(e){}
+let sbOn=false,sbT=null;
 const setSv=t=>{const s=document.getElementById("sv");if(s)s.textContent=t};
 const save=()=>{try{localStorage.setItem("jobs",JSON.stringify(jobs))}catch(e){}
+  if(sbOn){clearTimeout(sbT);sbT=setTimeout(()=>{sbRpc("tracker_set",{p_code:sbCode,p_data:jobs}).then(()=>setSv("☁ Supabase에 저장됨")).catch(()=>setSv("⚠ 서버 저장 실패 (이 기기에는 저장됨)"))},400)}
   if(dbDoc&&synced){dbDoc.set({jobs:JSON.parse(JSON.stringify(jobs))}).then(()=>setSv("☁ 계정에 저장됨")).catch(()=>setSv("⚠ 계정 저장 실패 (이 기기에만 저장)"))}};
 const p=n=>String(n).padStart(2,"0");
 const fmt=t=>{const d=new Date(t);return (d.getMonth()+1)+"/"+d.getDate()+" "+p(d.getHours())+":"+p(d.getMinutes())};
@@ -158,7 +165,7 @@ $("q").oninput=e=>{q=e.target.value.trim();render()};
 async function initDb(){
   setSv("이 기기에만 저장 중 (계정 연결 확인 중…)");
   try{
-    if(typeof claude==="undefined"){setSv("이 기기에만 저장 중");return}
+    if(typeof claude==="undefined"){await sbInit();return}
     const [user,db]=await Promise.all([claude.use("user"),claude.use("db")]);
     if(!user||!db){setSv("이 기기에만 저장 중 (claude.ai 로그인 필요)");return}
     const id=await user.id();
@@ -179,6 +186,22 @@ $("bkCopy").onclick=async()=>{try{await navigator.clipboard.writeText(bkData());
 $("bkFileBtn").onclick=()=>$("bkFile").click();
 $("bkFile").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{bkRestore(r.result);e.target.value=""};r.readAsText(f)};
 $("bkPaste").onclick=()=>{bkRestore($("bkTxt").value)};
+$("sbUrl").value=sbUrl;$("sbKey").value=sbKey;$("sbCode").value=sbCode;
+async function sbRpc(fn,body){const r=await fetch(sbUrl.replace(/\/+$/,"")+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"apikey":sbKey,"Authorization":"Bearer "+sbKey,"Content-Type":"application/json"},body:JSON.stringify(body)});if(!r.ok)throw new Error("HTTP "+r.status);const t=await r.text();return t?JSON.parse(t):null}
+async function sbInit(){
+  if(!sbUrl||!sbKey||!sbCode){setSv("이 기기에만 저장 중 (서버 동기화 미설정)");return}
+  try{
+    const d=await sbRpc("tracker_get",{p_code:sbCode});
+    const remote=Array.isArray(d)?d:[];
+    let first=true;try{first=!localStorage.getItem("sbsynced")}catch(e){}
+    if(first){const map=new Map(remote.map(j=>[j.id,j]));jobs.forEach(j=>{if(!map.has(j.id))map.set(j.id,j)});jobs=[...map.values()].sort((a,b)=>a.id-b.id)}
+    else jobs=remote;
+    sbOn=true;try{localStorage.setItem("sbsynced","1")}catch(e){}
+    save();render();
+  }catch(e){sbOn=false;setSv("⚠ 서버 연결 실패 - 주소·키·코드를 확인하세요 (이 기기에만 저장 중)")}
+}
+$("sbSet").onclick=()=>{const u=$("sbUrl").value.trim(),k=$("sbKey").value.trim(),c=$("sbCode").value.trim();if(!/^https:\/\//.test(u)||!k||c.length<8){$("bkMsg").textContent="주소(https://…), 키, 8자 이상 코드를 모두 입력하세요";return}sbUrl=u;sbKey=k;sbCode=c;try{localStorage.setItem("sburl",u);localStorage.setItem("sbkey",k);localStorage.setItem("sbcode",c);localStorage.removeItem("sbsynced")}catch(e){}$("bkMsg").textContent="연결 중…";sbInit()};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sbOn)sbInit()});
 initDb();
 document.getElementById("t1").onclick=()=>{tab=0;render()};
 document.getElementById("t2").onclick=()=>{tab=1;render()};
