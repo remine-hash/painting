@@ -36,9 +36,9 @@ button.pri{background:var(--ac);color:#fff;border-color:var(--ac);width:100%;fon
 .ft{display:flex;gap:8px;margin-top:10px}.ft button{flex:1;font-size:14px;padding:9px}
 .empty{text-align:center;color:var(--mu);padding:24px}
 .log div{cursor:pointer;padding:6px 0}
-#sheet{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:flex-end;z-index:20}
-#sheet .box{width:100%;max-width:560px;margin:0 auto;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px calc(36px + env(safe-area-inset-bottom,0px))}
-#sheet h2{font-size:18px;margin:0 0 12px}
+#sheet,#sheet2{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:flex-end;z-index:20}
+#sheet .box,#sheet2 .box{width:100%;max-width:560px;margin:0 auto;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px calc(36px + env(safe-area-inset-bottom,0px))}
+#sheet h2,#sheet2 h2{font-size:18px;margin:0 0 12px}
 .card{border-left:6px solid var(--jc,var(--bd))}
 .card .badge:not(.done){color:var(--jc,var(--ac))}
 .hd{cursor:pointer}
@@ -82,6 +82,11 @@ button.pri{background:var(--ac);color:#fff;border-color:var(--ac);width:100%;fon
 <div id="shErr" class="sub" style="color:#dc2626"></div>
 <div class="row"><button class="pri" id="shOk" style="flex:2">저장</button><button id="shX">닫기</button></div>
 <div class="row"><button id="shDel">이 기록 삭제</button></div></div></div>
+<div id="sheet2"><div class="box"><h2>품목 · 수량 · W/O 수정</h2>
+<div class="row"><select id="eItem"><option>9601</option><option>9602</option></select><input id="eQty" type="number" inputmode="numeric" placeholder="수량"></div>
+<div class="row"><input id="eWo" type="text" placeholder="W/O" autocapitalize="characters"></div>
+<div id="eRange" class="sub" style="margin-bottom:10px"></div>
+<div class="row"><button class="pri" id="eOk" style="flex:2">저장</button><button id="eX">닫기</button></div></div></div>
 <script>
 const STEPS=["입고","마스킹","테프론","Top마스킹","60Paint","검사요청","Rework","Move"];
 let jobs=[],tab=0,armed=null,open=new Set(),fi="전체",q="";
@@ -128,7 +133,7 @@ function render(){
     const btns=STEPS.map(s=>{const t=last(j,s);
       return '<button data-a="step" data-id="'+j.id+'" data-s="'+s+'" class="'+(t?"s":"")+'">'+s+'<small>'+(t?fmt(t):"탭하여 기록")+'</small></button>'}).join("");
     const log=j.log.map((l,i)=>'<div data-a="edit" data-id="'+j.id+'" data-i="'+i+'">'+l.s+' · '+fmtFull(l.t)+' ✎</div>').join("");
-    return '<div class="card" style="--jc:'+PAL[j.c%PAL.length]+'"><div class="hd" data-a="tog" data-id="'+j.id+'"><div><b>'+j.item+'</b> · 수량 '+(j.qty||"-")+'<div class="sub">W/O '+woRange(j)+'</div><div class="sub">'+sumTxt(j)+'</div><div class="dots">'+dots(j)+'</div></div><span class="badge '+(done?"done":"")+'">'+(done?"완료":cur)+' '+(open.has(j.id)?"▲":"▼")+'</span></div>'
+    return '<div class="card" style="--jc:'+PAL[j.c%PAL.length]+'"><div class="hd" data-a="tog" data-id="'+j.id+'"><div><div data-a="editInfo" data-id="'+j.id+'" style="display:inline-block"><b>'+j.item+'</b> · 수량 '+(j.qty||"-")+'<div class="sub">W/O '+woRange(j)+'</div></div><div class="sub">'+sumTxt(j)+'</div><div class="dots">'+dots(j)+'</div></div><span class="badge '+(done?"done":"")+'">'+(done?"완료":cur)+' '+(open.has(j.id)?"▲":"▼")+'</span></div>'
       +(open.has(j.id)?'<div class="grid">'+btns+'</div>'+e+'<div class="log">'+log+'</div>'
       +'<div class="ft"><button data-a="undo" data-id="'+j.id+'">마지막 기록 취소</button><button data-a="del" data-id="'+j.id+'">'+(armed===j.id?"한 번 더 누르면 삭제":"삭제")+'</button></div>':'')+'</div>';
   }).join("");
@@ -144,6 +149,7 @@ document.getElementById("list").onclick=e=>{
   const b=e.target.closest("[data-a]");if(!b)return;
   const j=jobs.find(x=>x.id==b.dataset.id);if(!j)return;
   const a=b.dataset.a;
+  if(a==="editInfo"){openEdit(j.id);return}
   if(a==="tog"){if(open.has(j.id))open.delete(j.id);else open.add(j.id);render();return}
   if(a==="step"){const s=b.dataset.s,ix=(s==="입고"||s==="Move")?j.log.findIndex(l=>l.s===s):-1;openSheet(j.id,s,ix>=0?ix:null);return}
   else if(a==="edit"){openSheet(j.id,j.log[+b.dataset.i].s,+b.dataset.i);return}
@@ -201,6 +207,12 @@ async function sbInit(){
   }catch(e){sbOn=false;setSv("⚠ 서버 연결 실패 - 주소·키·코드를 확인하세요 (이 기기에만 저장 중)")}
 }
 $("sbSet").onclick=()=>{const u=$("sbUrl").value.trim(),k=$("sbKey").value.trim(),c=$("sbCode").value.trim();if(!/^https:\/\//.test(u)||!k||c.length<8){$("bkMsg").textContent="주소(https://…), 키, 8자 이상 코드를 모두 입력하세요";return}sbUrl=u;sbKey=k;sbCode=c;try{localStorage.setItem("sburl",u);localStorage.setItem("sbkey",k);localStorage.setItem("sbcode",c);localStorage.removeItem("sbsynced")}catch(e){}$("bkMsg").textContent="연결 중…";sbInit()};
+let eid=null;
+function prevE(){$("eRange").textContent="표시: W/O "+woRange({wo:$("eWo").value.trim(),qty:$("eQty").value})}
+function openEdit(id){const j=jobs.find(x=>x.id==id);if(!j)return;eid=id;$("eItem").value=j.item;$("eQty").value=j.qty||"";$("eWo").value=j.wo||"";prevE();$("sheet2").style.display="flex"}
+$("eQty").oninput=prevE;$("eWo").oninput=prevE;
+$("eX").onclick=()=>{$("sheet2").style.display="none";eid=null};
+$("eOk").onclick=()=>{const j=jobs.find(x=>x.id==eid);if(!j)return;const wo=$("eWo").value.trim();if(!wo){$("eWo").focus();return}j.item=$("eItem").value;j.qty=$("eQty").value;j.wo=wo;$("sheet2").style.display="none";eid=null;save();render()};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sbOn)sbInit()});
 initDb();
 document.getElementById("t1").onclick=()=>{tab=0;render()};
