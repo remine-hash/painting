@@ -78,7 +78,8 @@ button.pri{background:var(--ac);color:#fff;border-color:var(--ac);width:100%;fon
 <div class="chips"><button data-f="전체" class="on">전체</button><button data-f="9601">9601</button><button data-f="9602">9602</button><input id="q" type="search" placeholder="W/O 검색"></div>
 <div id="vbar" style="display:none;margin-bottom:4px"><div class="seg"><button data-v="day" class="on">일별</button><button data-v="month">월별</button></div><div id="mnav" class="mnav" style="display:none"><button data-m="-1">◀</button><b id="mlabel"></b><button data-m="1">▶</button></div></div>
 <div id="list"></div>
-<button id="copy" style="width:100%;margin:4px 0 12px">엑셀용 복사 (붙여넣기)</button>
+<div id="progressCalendarNav" class="mnav" style="display:none"><button data-m="-1">◀</button><b id="progressMonthLabel"></b><button data-m="1">▶</button></div>
+<div id="progressCalendar"></div>
 <details class="card" style="margin-bottom:24px"><summary style="font-weight:600;cursor:pointer">백업 / 복원</summary>
 <div class="row" style="margin-top:10px"><button id="bkSave">파일로 저장</button><button id="bkCopy">복사</button></div>
 <div class="row"><button id="bkFileBtn">파일에서 불러오기</button><input id="bkFile" type="file" accept=".json,application/json" style="display:none"></div>
@@ -128,10 +129,10 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+"-"+p(d.getMonth()+1)+"
 const dlabel=t=>{const d=new Date(t);return (d.getMonth()+1)+"월 "+d.getDate()+"일 ("+WD[d.getDay()]+")"};
 const inMonth=t=>{const d=new Date(t);return d.getFullYear()===cm.y&&d.getMonth()===cm.m};
 const dayStart=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
-function calHtml(){
+function calHtml(progress=false){
   const y=cm.y,m=cm.m,DAY=86400000,off0=new Date(y,m,1).getDay(),nd=new Date(y,m+1,0).getDate(),weeks=Math.ceil((off0+nd)/7);
-  const bars=jobs.filter(j=>isDone(j)&&(fi==="전체"||j.item===fi)&&matchQ(j)).map(j=>{
-    const s=dayStart(first(j,"입고")||j.log[0].t),e=dayStart(first(j,"Move"));
+  const bars=jobs.filter(j=>isDone(j)!==progress&&(fi==="전체"||j.item===fi)&&matchQ(j)).map(j=>{
+    const s=dayStart(first(j,"입고")||j.log[0].t),e=dayStart(progress?Date.now():first(j,"Move"));
     const teflonDays=new Set(j.log.filter(l=>l.s==="테프론").map(l=>dayStart(l.t)));
     const paintDays=new Set(j.log.filter(l=>l.s.toLowerCase()==="60paint").map(l=>dayStart(l.t)));
     return{j,s:Math.min(s,e),e:Math.max(s,e),teflonDays,paintDays}
@@ -171,7 +172,7 @@ function calHtml(){
       }
     });
     h+='</div>'}
-  return h+'<div class="sub" style="margin-top:6px">막대: 입고일 → Move일 (흰색 ▶▶▶▶: 테프론, 빨간색 ▶▶▶▶: 60Paint)</div></div>'
+  return h+'<div class="sub" style="margin-top:6px">막대: 입고일 → '+(progress?"오늘 (진행중)":"Move일")+' (흰색 ▶▶▶▶: 테프론, 빨간색 ▶▶▶▶: 60Paint)</div></div>'
 }
 
 
@@ -194,30 +195,39 @@ function render(){
   document.getElementById("mnav").style.display=vm==="month"?"flex":"none";
   document.getElementById("mlabel").textContent=cm.y+"년 "+(cm.m+1)+"월";
   const el=document.getElementById("list");
-  if(!L.length&&!(tab==1&&vm==="month")){el.innerHTML='<div class="empty">기록이 없습니다</div>';return}
-  const cardF=j=>{
-    const done=isDone(j),cur=j.log.length?j.log[j.log.length-1].s:"-";
-    const inT=first(j,"입고"),mv=first(j,"Move");
-    let e="";
-    if(inT&&mv)e='<div class="el done">입고→Move '+dur(inT,mv)+' <small>(주말·공휴일 제외)</small></div>';
-    else if(inT)e='<div class="el">경과 '+dur(inT,Date.now())+' <small>(주말·공휴일 제외)</small></div>';
-    const btns=STEPS.map(s=>{const t=last(j,s);
-      return '<button data-a="step" data-id="'+j.id+'" data-s="'+s+'" class="'+(t?"s":"")+'">'+s+'<small>'+(t?fmt(t):"탭하여 기록")+'</small></button>'}).join("");
-    const log=j.log.map((l,i)=>'<div data-a="edit" data-id="'+j.id+'" data-i="'+i+'">'+l.s+' · '+fmtFull(l.t)+' ✎</div>').join("");
-    return '<div class="card" style="--jc:'+PAL[j.c%PAL.length]+'"><div class="hd" data-a="tog" data-id="'+j.id+'"><div><div data-a="editInfo" data-id="'+j.id+'" style="display:inline-block"><b>'+j.item+'</b> · 수량 '+(j.qty||"-")+'<div class="sub">W/O '+woRange(j)+'</div></div><div class="sub">'+sumTxt(j)+'</div><div class="dots">'+dots(j)+'</div></div><span class="badge '+(done?"done":"")+'">'+(done?"완료":cur)+' '+(open.has(j.id)?"▲":"▼")+'</span></div>'
-      +(open.has(j.id)?'<div class="grid">'+btns+'</div>'+e+'<div class="log">'+log+'</div>'
-      +'<div class="ft"><button data-a="undo" data-id="'+j.id+'">마지막 기록 취소</button><button data-a="del" data-id="'+j.id+'">'+(armed===j.id?"한 번 더 누르면 삭제":"삭제")+'</button></div>':'')+'</div>';
-  };
-  let html="";
-  if(tab==1&&vm==="day"){
-    L.forEach((j,i)=>{const mt=first(j,"Move"),d=ymd(mt);if(i==0||ymd(first(L[i-1],"Move"))!==d){const n=L.filter(x=>ymd(first(x,"Move"))===d);html+='<div class="gh">'+dlabel(mt)+'<span>'+n.length+'건 · 수량 '+n.reduce((s,x)=>s+(parseInt(x.qty)||0),0)+'</span></div>'}html+=cardF(j)});
-  }else{
-    if(tab==1)html+='<div class="gh">'+cm.y+'년 '+(cm.m+1)+'월 완료<span>'+L.length+'건 · 수량 '+L.reduce((s,x)=>s+(parseInt(x.qty)||0),0)+'</span></div>';
-    if(tab==1&&!L.length)html+='<div class="empty">이 달 완료된 건이 없습니다</div>';
-    html+=L.map(cardF).join("");
-    if(tab==1)html+=calHtml();
+  if(!L.length&&!(tab==1&&vm==="month"))el.innerHTML='<div class="empty">기록이 없습니다</div>';
+  else{
+    const cardF=j=>{
+      const done=isDone(j),cur=j.log.length?j.log[j.log.length-1].s:"-";
+      const inT=first(j,"입고"),mv=first(j,"Move");
+      let e="";
+      if(inT&&mv)e='<div class="el done">입고→Move '+dur(inT,mv)+' <small>(주말·공휴일 제외)</small></div>';
+      else if(inT)e='<div class="el">경과 '+dur(inT,Date.now())+' <small>(주말·공휴일 제외)</small></div>';
+      const btns=STEPS.map(s=>{const t=last(j,s);
+        return '<button data-a="step" data-id="'+j.id+'" data-s="'+s+'" class="'+(t?"s":"")+'">'+s+'<small>'+(t?fmt(t):"탭하여 기록")+'</small></button>'}).join("");
+      const log=j.log.map((l,i)=>'<div data-a="edit" data-id="'+j.id+'" data-i="'+i+'">'+l.s+' · '+fmtFull(l.t)+' ✎</div>').join("");
+      return '<div class="card" style="--jc:'+PAL[j.c%PAL.length]+'"><div class="hd" data-a="tog" data-id="'+j.id+'"><div><div data-a="editInfo" data-id="'+j.id+'" style="display:inline-block"><b>'+j.item+'</b> · 수량 '+(j.qty||"-")+'<div class="sub">W/O '+woRange(j)+'</div></div><div class="sub">'+sumTxt(j)+'</div><div class="dots">'+dots(j)+'</div></div><span class="badge '+(done?"done":"")+'">'+(done?"완료":cur)+' '+(open.has(j.id)?"▲":"▼")+'</span></div>'
+        +(open.has(j.id)?'<div class="grid">'+btns+'</div>'+e+'<div class="log">'+log+'</div>'
+        +'<div class="ft"><button data-a="undo" data-id="'+j.id+'">마지막 기록 취소</button><button data-a="del" data-id="'+j.id+'">'+(armed===j.id?"한 번 더 누르면 삭제":"삭제")+'</button></div>':'')+'</div>';
+    };
+    let html="";
+    if(tab==1&&vm==="day"){
+      L.forEach((j,i)=>{const mt=first(j,"Move"),d=ymd(mt);if(i==0||ymd(first(L[i-1],"Move"))!==d){const n=L.filter(x=>ymd(first(x,"Move"))===d);html+='<div class="gh">'+dlabel(mt)+'<span>'+n.length+'건 · 수량 '+n.reduce((s,x)=>s+(parseInt(x.qty)||0),0)+'</span></div>'}html+=cardF(j)});
+    }else{
+      if(tab==1)html+='<div class="gh">'+cm.y+'년 '+(cm.m+1)+'월 완료<span>'+L.length+'건 · 수량 '+L.reduce((s,x)=>s+(parseInt(x.qty)||0),0)+'</span></div>';
+      if(tab==1&&!L.length)html+='<div class="empty">이 달 완료된 건이 없습니다</div>';
+      html+=L.map(cardF).join("");
+      if(tab==1)html+=calHtml();
+    }
+    el.innerHTML=html;
   }
-  el.innerHTML=html;
+  const progressCalendar=document.getElementById("progressCalendar");
+  document.getElementById("progressCalendarNav").style.display=tab===0?"flex":"none";
+  progressCalendar.style.display=tab===0?"block":"none";
+  if(tab===0){
+    document.getElementById("progressMonthLabel").textContent=cm.y+"년 "+(cm.m+1)+"월";
+    progressCalendar.innerHTML=calHtml(true);
+  }
 }
 
 document.getElementById("add").onclick=()=>{
@@ -295,18 +305,11 @@ $("eQty").oninput=prevE;$("eWo").oninput=prevE;
 $("eX").onclick=()=>{$("sheet2").style.display="none";eid=null};
 $("eOk").onclick=()=>{const j=jobs.find(x=>x.id==eid);if(!j)return;const wo=$("eWo").value.trim();if(!wo){$("eWo").focus();return}j.item=$("eItem").value;j.qty=$("eQty").value;j.wo=wo;$("sheet2").style.display="none";eid=null;save();render()};
 document.getElementById("vbar").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.v)vm=b.dataset.v;else if(b.dataset.m){const d=new Date(cm.y,cm.m+(+b.dataset.m),1);cm={y:d.getFullYear(),m:d.getMonth()}}render()};
+document.getElementById("progressCalendarNav").onclick=e=>{const b=e.target.closest("button[data-m]");if(!b)return;const d=new Date(cm.y,cm.m+(+b.dataset.m),1);cm={y:d.getFullYear(),m:d.getMonth()};render()};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sbOn)sbInit()});
 initDb();
 document.getElementById("t1").onclick=()=>{tab=0;render()};
 document.getElementById("t2").onclick=()=>{tab=1;render()};
-document.getElementById("copy").onclick=async()=>{
-  const rows=[["품목","수량","W/O",...STEPS,"입고→Move(일, 주말·공휴일 제외)"].join("\t")];
-  jobs.forEach(j=>{const i=first(j,"입고"),m=first(j,"Move");
-    rows.push([j.item,j.qty,woRange(j),...STEPS.map(s=>{const t=last(j,s);return t?fmtFull(t):""}),i&&m?(workMs(i,m)/86400000).toFixed(2):""].join("\t"))});
-  const btn=document.getElementById("copy");
-  try{await navigator.clipboard.writeText(rows.join("\n"));btn.textContent="복사됨! 엑셀에 붙여넣기"}catch(e){btn.textContent="복사 실패"}
-  setTimeout(()=>btn.textContent="엑셀용 복사 (붙여넣기)",2000);
-};
 setInterval(()=>{if(!document.activeElement||!/INPUT|SELECT/.test(document.activeElement.tagName))render()},60000);
 render();
 </script>
