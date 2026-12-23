@@ -154,7 +154,7 @@ function calHtml(progress=false){
       const lab=b.j.item+(c2-c1>=2&&wn?" "+wn.slice(-4):"");
       const row=ln+2;
 
-      h+='<div class="cb'+(b.s>=wsT?" l":"")+(b.e<=weT?" r":"")+'" style="grid-column:'+c1+'/'+(c2+1)+';grid-row:'+row+';background:'+PAL[b.j.c%PAL.length]+'">'+lab+'</div>';
+      h+='<div class="cb'+(b.s>=wsT?" l":"")+(b.e<=weT?" r":"")+'" style="grid-column:'+c1+'/'+(c2+1)+';grid-row:'+row+';background:'+jobColor(b.j)+'">'+lab+'</div>';
 
       for(let col=c1;col<=c2;col++){
         const cellT=wsT+(col-1)*DAY;
@@ -176,8 +176,34 @@ function calHtml(progress=false){
 }
 
 
-const PAL=["#2563eb","#f59e0b","#16a34a","#dc2626","#9333ea","#0891b2","#db2777","#65a30d"];
-function assignC(){let ch=false;jobs.forEach(j=>j.log.forEach(l=>{if(l.s==="디마스킹"){l.s="Top마스킹";ch=true}}));jobs.forEach(j=>{if(j.c===undefined){const used=new Set(jobs.filter(x=>x.c!==undefined&&!isDone(x)).map(x=>x.c%PAL.length));let c=0;while(used.has(c)&&c<PAL.length)c++;j.c=c%PAL.length;ch=true}});if(ch)save()}
+const PAL=["#2563eb","#f59e0b","#16a34a","#dc2626","#9333ea","#0891b2","#db2777","#65a30d","#ea580c","#475569","#92400e","#701a75","#3f6212","#1e3a8a","#0f766e","#c026d3","#0369a1","#be123c","#57534e","#7f1d1d"];
+const COLOR_GAP=45*86400000;
+function palColor(i){if(i>=0&&i<PAL.length)return PAL[i];const h=Math.round((i*137.508)%360);return "hsl("+h+",65%,42%)"}
+function jobSpan(j){const t0=first(j,"입고")||(j.log&&j.log.length?j.log[0].t:j.id||Date.now());const t1=isDone(j)?first(j,"Move"):Date.now();const s=dayStart(t0),e=dayStart(t1);return{s:Math.min(s,e),e:Math.max(s,e)}}
+function spansNear(a,b){return a.e+COLOR_GAP>=b.s&&b.e+COLOR_GAP>=a.s}
+function buildColorMap(){
+  const items=jobs.map(j=>({j,sp:jobSpan(j)})).sort((a,b)=>(a.sp.s-b.sp.s)||(a.sp.e-b.sp.e)||(a.j.id-b.j.id));
+  const map=new Map();
+  // 1차: 기간이 겹치거나 인접한(45일 이내) 작업과 중복되지 않으면 기존 저장 색상 유지
+  items.forEach(({j,sp})=>{
+    const pref=(typeof j.c==="number"&&Number.isFinite(j.c)&&j.c>=0)?Math.floor(j.c):null;
+    if(pref===null)return;
+    const conflict=items.some(o=>o.j!==j&&map.get(o.j)===pref&&spansNear(sp,o.sp));
+    if(!conflict)map.set(j,pref);
+  });
+  // 2차: 기존 색상이 중복된 작업이나 신규 작업에 미사용 색상 배정
+  items.forEach(({j,sp})=>{
+    if(map.has(j))return;
+    const used=new Set();
+    items.forEach(o=>{if(o.j!==j&&map.has(o.j)&&spansNear(sp,o.sp))used.add(map.get(o.j))});
+    let c=0;while(used.has(c))c++;
+    map.set(j,c);
+  });
+  return map;
+}
+let colorMap=new Map();
+const jobColor=j=>palColor(colorMap.has(j)?colorMap.get(j):((typeof j.c==="number"&&j.c>=0)?Math.floor(j.c):0));
+function assignC(){let ch=false;jobs.forEach(j=>j.log.forEach(l=>{if(l.s==="디마스킹"){l.s="Top마스킹";ch=true}}));colorMap=buildColorMap();jobs.forEach(j=>{if(j.c===undefined){j.c=colorMap.get(j);ch=true}});if(ch)save()}
 function sumTxt(j){const a=first(j,"입고"),m=first(j,"Move");if(!a)return "";const mi=Math.floor(workMs(a,m||Date.now())/60000),d=Math.floor(mi/1440),h=Math.floor(mi%1440/60);return (m?"소요 ":"경과 ")+(d?d+"일 ":"")+h+"시간"}
 function dots(j){return STEPS.map(s=>'<i class="'+(last(j,s)?"on":"")+'"></i>').join("")}
 function matchQ(j){if(!q)return true;if((j.wo||"").toLowerCase().includes(q.toLowerCase()))return true;const m=/^(.*?)(\d+)$/.exec(j.wo||""),n=parseInt(j.qty);if(m&&n>1&&/^\d+$/.test(q)){const s=+m[2];return +q>=s&&+q<=s+n-1}return false}
@@ -206,7 +232,7 @@ function render(){
       const btns=STEPS.map(s=>{const t=last(j,s);
         return '<button data-a="step" data-id="'+j.id+'" data-s="'+s+'" class="'+(t?"s":"")+'">'+s+'<small>'+(t?fmt(t):"탭하여 기록")+'</small></button>'}).join("");
       const log=j.log.map((l,i)=>'<div data-a="edit" data-id="'+j.id+'" data-i="'+i+'">'+l.s+' · '+fmtFull(l.t)+' ✎</div>').join("");
-      return '<div class="card" style="--jc:'+PAL[j.c%PAL.length]+'"><div class="hd" data-a="tog" data-id="'+j.id+'"><div><div data-a="editInfo" data-id="'+j.id+'" style="display:inline-block"><b>'+j.item+'</b> · 수량 '+(j.qty||"-")+'<div class="sub">W/O '+woRange(j)+'</div></div><div class="sub">'+sumTxt(j)+'</div><div class="dots">'+dots(j)+'</div></div><span class="badge '+(done?"done":"")+'">'+(done?"완료":cur)+' '+(open.has(j.id)?"▲":"▼")+'</span></div>'
+      return '<div class="card" style="--jc:'+jobColor(j)+'"><div class="hd" data-a="tog" data-id="'+j.id+'"><div><div data-a="editInfo" data-id="'+j.id+'" style="display:inline-block"><b>'+j.item+'</b> · 수량 '+(j.qty||"-")+'<div class="sub">W/O '+woRange(j)+'</div></div><div class="sub">'+sumTxt(j)+'</div><div class="dots">'+dots(j)+'</div></div><span class="badge '+(done?"done":"")+'">'+(done?"완료":cur)+' '+(open.has(j.id)?"▲":"▼")+'</span></div>'
         +(open.has(j.id)?'<div class="grid">'+btns+'</div>'+e+'<div class="log">'+log+'</div>'
         +'<div class="ft"><button data-a="undo" data-id="'+j.id+'">마지막 기록 취소</button><button data-a="del" data-id="'+j.id+'">'+(armed===j.id?"한 번 더 누르면 삭제":"삭제")+'</button></div>':'')+'</div>';
     };
