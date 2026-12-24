@@ -29,7 +29,7 @@ button.pri{background:var(--ac);color:#fff;border-color:var(--ac);width:100%;fon
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid button{text-align:left;padding:10px 12px;min-height:56px;position:relative}
 .subst{position:absolute;right:8px;top:50%;transform:translateY(-50%);max-width:46%;padding:7px 9px;border-radius:9px;font-size:14px;font-weight:800;line-height:1.15;text-align:center;word-break:keep-all}
-.subst.none{background:transparent;border:1.5px dashed var(--mu);color:var(--mu);font-weight:600;font-size:12px}
+.subst.none{background:transparent;border:0;min-width:44%;min-height:40px}
 #sheet3{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:flex-end;z-index:20}
 #sheet3 .box{width:100%;max-width:560px;margin:0 auto;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px calc(36px + env(safe-area-inset-bottom,0px))}
 #sheet3 h2{font-size:18px;margin:0 0 12px}
@@ -111,7 +111,7 @@ button.pri{background:var(--ac);color:#fff;border-color:var(--ac);width:100%;fon
 <div id="sheet3"><div class="box"><h2 id="subT"></h2><div id="subOpts"></div>
 <div class="row" style="margin-top:10px"><button id="subClear">상태 지우기</button><button id="subX">닫기</button></div></div></div>
 <script>
-const SUBOPTS={"마스킹":["진행중","86_Ready"],"테프론":["디마스킹"],"Top마스킹":["진행중","60_Ready"],"60Paint":["디마스킹","터치업"],"Rework":["진행중"]};
+const SUBOPTS={"마스킹":["진행중","86_Ready"],"테프론":["디마스킹"],"Top마스킹":["진행중","60_Ready"],"60Paint":["터치업","디마스킹"],"Rework":["진행중"]};
 const SUBCOL={"진행중":"background:#ffd60a;color:#000","86_Ready":"background:#00e676;color:#000","60_Ready":"background:#00e676;color:#000","디마스킹":"background:#ff9100;color:#000","터치업":"background:#ff4081;color:#fff"};
 const STEPS=["입고","마스킹","테프론","Top마스킹","60Paint","검사요청","Rework","Move"];
 let jobs=[],tab=0,armed=null,open=new Set(),fi="전체",q="";
@@ -242,7 +242,7 @@ function render(){
       else if(inT)e='<div class="el">경과 '+dur(inT,Date.now())+' <small>(주말·공휴일 제외)</small></div>';
       const btns=STEPS.map(s=>{const t=last(j,s);
         const sv=(j.sub&&j.sub[s])||"";
-        const sub=SUBOPTS[s]?'<span class="subst'+(sv?"":" none")+'" data-a="sub" data-id="'+j.id+'" data-s="'+s+'" style="'+(sv?SUBCOL[sv]:"")+'">'+(sv||"상태＋")+'</span>':"";
+        const sub=SUBOPTS[s]?'<span class="subst'+(sv?"":" none")+'" data-a="sub" data-id="'+j.id+'" data-s="'+s+'" style="'+(sv?SUBCOL[sv]:"")+'">'+(sv||"")+'</span>':"";
         return '<button data-a="step" data-id="'+j.id+'" data-s="'+s+'" class="'+(t?"s":"")+'">'+s+'<small>'+(t?fmt(t):"탭하여 기록")+'</small>'+sub+'</button>'}).join("");
       const log=j.log.map((l,i)=>'<div data-a="edit" data-id="'+j.id+'" data-i="'+i+'">'+l.s+' · '+fmtFull(l.t)+' ✎</div>').join("");
       return '<div class="card" style="--jc:'+jobColor(j)+'"><div class="hd" data-a="tog" data-id="'+j.id+'"><div><div data-a="editInfo" data-id="'+j.id+'" style="display:inline-block"><b>'+j.item+'</b> · 수량 '+(j.qty||"-")+'<div class="sub">W/O '+woRange(j)+'</div></div><div class="sub">'+sumTxt(j)+'</div><div class="dots">'+dots(j)+'</div></div><span class="badge '+(done?"done":"")+'">'+(done?"완료":cur)+' '+(open.has(j.id)?"▲":"▼")+'</span></div>'
