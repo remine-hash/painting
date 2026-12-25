@@ -225,7 +225,8 @@ function render(){
   document.getElementById("t1").textContent="진행중 ("+jobs.filter(j=>!isDone(j)).length+")";
   document.getElementById("t2").className=tab==1?"on":"";
   assignC();
-  let L=jobs.filter(j=>isDone(j)==(tab==1)&&(fi==="전체"||j.item===fi)&&matchQ(j)).reverse();
+  let L=jobs.filter(j=>isDone(j)==(tab==1)&&(fi==="전체"||j.item===fi)&&matchQ(j));
+  if(tab==0)L.sort((a,b)=>(first(a,"입고")||a.id)-(first(b,"입고")||b.id));else L.reverse();
   if(tab==1){L.sort((a,b)=>first(b,"Move")-first(a,"Move"));if(vm==="month")L=L.filter(j=>inMonth(first(j,"Move")))}
   document.getElementById("vbar").style.display=tab==1?"block":"none";
   document.querySelectorAll("#vbar [data-v]").forEach(x=>x.className=x.dataset.v===vm?"on":"");
