@@ -220,6 +220,30 @@ function dots(j){return STEPS.map(s=>'<i class="'+(last(j,s)?"on":"")+'"></i>').
 function matchQ(j){if(!q)return true;if((j.wo||"").toLowerCase().includes(q.toLowerCase()))return true;const m=/^(.*?)(\d+)$/.exec(j.wo||""),n=parseInt(j.qty);if(m&&n>1&&/^\d+$/.test(q)){const s=+m[2];return +q>=s&&+q<=s+n-1}return false}
 const isDone=j=>!!first(j,"Move");
 
+function moveCalHtml(){
+  const y=cm.y,m=cm.m,DAY=86400000,off0=new Date(y,m,1).getDay(),nd=new Date(y,m+1,0).getDate(),weeks=Math.ceil((off0+nd)/7);
+  const bars=jobs.filter(j=>isDone(j)&&(fi==="전체"||j.item===fi)&&matchQ(j)).map(j=>{
+    const e=dayStart(first(j,"Move"));return{j,s:e,e}
+  }).sort((a,b)=>a.s-b.s);
+  let h='<div class="gh">'+y+'년 '+(m+1)+'월 Move 달력</div><div class="cal"><div class="cwd">'+WD.map((w,i)=>'<span class="'+(i==0?"su":"")+'">'+w+'</span>').join("")+'</div>';
+  for(let w=0;w<weeks;w++){
+    const wsT=new Date(y,m,1-off0+w*7).getTime(),weT=new Date(y,m,1-off0+w*7+6).getTime();
+    h+='<div class="cw">';
+    for(let c=0;c<7;c++){
+      const d=new Date(y,m,1-off0+w*7+c);
+      h+='<div class="cd'+(d.getMonth()!==m?" o":"")+(isOff(d)?" off":"")+(c==0?" su":"")+'" style="grid-column:'+(c+1)+';grid-row:1">'+d.getDate()+'</div>'
+    }
+    const lanes=[];
+    bars.filter(b=>b.e>=wsT&&b.s<=weT).forEach(b=>{
+      const c1=Math.round((b.s-wsT)/DAY)+1;
+      let ln=0;while(lanes[ln]!==undefined&&lanes[ln]>=c1)ln++;lanes[ln]=c1;
+      h+='<div class="cb l r" style="grid-column:'+c1+';grid-row:'+(ln+2)+';background:'+jobColor(b.j)+';text-align:center">'+b.j.item+'-'+(b.j.qty||"-")+'</div>';
+    });
+    h+='</div>';
+  }
+  return h+'</div>';
+}
+
 function render(){
   document.getElementById("t1").className=tab==0?"on":"";
   document.getElementById("t1").textContent="진행중 ("+jobs.filter(j=>!isDone(j)).length+")";
@@ -253,6 +277,7 @@ function render(){
     let html="";
     if(tab==1&&vm==="day"){
       L.forEach((j,i)=>{const mt=first(j,"Move"),d=ymd(mt);if(i==0||ymd(first(L[i-1],"Move"))!==d){const n=L.filter(x=>ymd(first(x,"Move"))===d);html+='<div class="gh">'+dlabel(mt)+'<span>'+n.length+'건 · 수량 '+n.reduce((s,x)=>s+(parseInt(x.qty)||0),0)+'</span></div>'}html+=cardF(j)});
+      html+=moveCalHtml();
     }else{
       if(tab==1)html+='<div class="gh">'+cm.y+'년 '+(cm.m+1)+'월 완료<span>'+L.length+'건 · 수량 '+L.reduce((s,x)=>s+(parseInt(x.qty)||0),0)+'</span></div>';
       if(tab==1&&!L.length)html+='<div class="empty">이 달 완료된 건이 없습니다</div>';
