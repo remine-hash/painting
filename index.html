@@ -78,7 +78,8 @@ button.pri{background:var(--ac);color:#fff;border-color:var(--ac);width:100%;fon
     <input id="qty" type="number" inputmode="numeric" placeholder="수량">
   </div>
   <div class="row"><input id="wo" type="text" inputmode="text" placeholder="W/O" autocapitalize="characters"></div>
-  <button class="pri" id="add">등록 (입고 시간 자동 기록)</button>
+  <div class="row"><input id="inAt" type="datetime-local"><button id="inNow" style="flex:0 0 auto;padding:0 16px">지금</button></div>
+  <button class="pri" id="add">등록</button>
 </div>
 
 <div class="tabs"><button id="t1" class="on">진행중</button><button id="t2">완료(Move)</button></div>
@@ -298,7 +299,9 @@ function render(){
 document.getElementById("add").onclick=()=>{
   const qty=document.getElementById("qty"),wo=document.getElementById("wo");
   if(!wo.value.trim()){wo.focus();return}
-  jobs.push({id:Date.now(),item:document.getElementById("item").value,qty:qty.value,wo:wo.value.trim(),log:[{s:"입고",t:Date.now()}]});
+  const inAt=document.getElementById("inAt"),m=(inAt.value||"").match(/^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/);
+  const t=m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]).getTime():Date.now();
+  jobs.push({id:Date.now(),item:document.getElementById("item").value,qty:qty.value,wo:wo.value.trim(),log:[{s:"입고",t}]});
   open.add(jobs[jobs.length-1].id);qty.value="";wo.value="";tab=0;save();render();
 };
 document.getElementById("list").onclick=e=>{
@@ -385,6 +388,8 @@ initDb();
 document.getElementById("t1").onclick=()=>{tab=0;render()};
 document.getElementById("t2").onclick=()=>{tab=1;render()};
 setInterval(()=>{if(!document.activeElement||!/INPUT|SELECT/.test(document.activeElement.tagName))render()},60000);
+document.getElementById("inAt").value=toLocal(Date.now());
+document.getElementById("inNow").onclick=()=>{document.getElementById("inAt").value=toLocal(Date.now())};
 render();
 </script>
 </body>
